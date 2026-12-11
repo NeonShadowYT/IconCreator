@@ -105,7 +105,25 @@ namespace NeonImperium.IconsCreation
                    a.Shadow.Enabled == b.Shadow.Enabled &&
                    a.Shadow.Color == b.Shadow.Color &&
                    a.Shadow.Offset == b.Shadow.Offset &&
-                   a.Shadow.Scale == b.Shadow.Scale;
+                   a.Shadow.Scale == b.Shadow.Scale &&
+                   a.Camera.Offset == b.Camera.Offset &&
+                   OverlaysEqual(a.OverlayMeshes, b.OverlayMeshes);
+        }
+
+        private static bool OverlaysEqual(OverlayMeshData[] a, OverlayMeshData[] b)
+        {
+            int ac = a?.Length ?? 0;
+            int bc = b?.Length ?? 0;
+            if (ac != bc) return false;
+            for (int i = 0; i < ac; i++)
+            {
+                var x = a[i];
+                var y = b[i];
+                if (x.prefab != y.prefab || x.offset != y.offset ||
+                    x.eulerAngles != y.eulerAngles || x.scale != y.scale ||
+                    x.enabled != y.enabled) return false;
+            }
+            return true;
         }
 
         public void RequestPreviewUpdate(bool forceUpdate = false)
@@ -160,6 +178,7 @@ namespace NeonImperium.IconsCreation
 
                             bool processed = _sceneService.ProcessMeshTargetInBatch(
                                 target, targetName, _data.Camera.RenderShadows, _data.ObjectsLayer,
+                                _data.OverlayMeshes,
                                 container =>
                                 {
                                     if (container != null)
@@ -260,13 +279,13 @@ namespace NeonImperium.IconsCreation
 
                                 _sceneService.ProcessMeshTargetInBatch(
                                     targets[i], targetName, _data.Camera.RenderShadows, _data.ObjectsLayer,
+                                    _data.OverlayMeshes,
                                     container =>
                                     {
                                         if (container == null) return;
                                         _cameraService.SetupForTarget(container);
                                         Texture2D icon = _cameraService.CaptureView(isPreview: false, applyShadow: true);
-                                        if (icon != null)
-                                            _saverService.SaveIcon(icon, targetName);
+                                        if (icon != null) _saverService.SaveIcon(icon, targetName);
                                     });
 
                                 yield return null;

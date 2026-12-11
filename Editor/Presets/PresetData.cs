@@ -10,6 +10,7 @@ namespace NeonImperium.IconsCreation
         public ShadowSettings shadowSettings;
         public IconType iconType;
         public TextureObjectData[] textureObjects;
+        public OverlayMeshData[] overlayMeshes;
 
         public PresetData()
         {
@@ -19,6 +20,7 @@ namespace NeonImperium.IconsCreation
             shadowSettings = new ShadowSettings();
             iconType = IconType.Mesh;
             textureObjects = new TextureObjectData[0];
+            overlayMeshes = new OverlayMeshData[0];
         }
     }
 }

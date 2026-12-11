@@ -15,7 +15,8 @@ namespace NeonImperium.IconsCreation
             LightSettings lightSettings, ShadowSettings shadowSettings,
             string objectsLayer, string cameraTag, string scenePath,
             EditorStyleManager styleManager, Color headerColor,
-            IconType currentIconType, List<TextureObjectData> textureObjects)
+            IconType currentIconType, List<TextureObjectData> textureObjects,
+            List<OverlayMeshData> overlayMeshes)
         {
             EditorGUILayout.BeginVertical("box");
             string colorHex = ColorUtility.ToHtmlStringRGB(headerColor);
@@ -30,7 +31,7 @@ namespace NeonImperium.IconsCreation
                 EditorGUILayout.Space(10f);
 
                 DrawSavePresetSection(presetManager, textureSettings, cameraSettings,
-                    lightSettings, shadowSettings, currentIconType, textureObjects);
+                    lightSettings, shadowSettings, currentIconType, textureObjects, overlayMeshes);
 
                 EditorGUILayout.Space(10f);
                 DrawPresetsList(presetManager, scenePath, objectsLayer, cameraTag);
@@ -68,7 +69,8 @@ namespace NeonImperium.IconsCreation
         private static void DrawSavePresetSection(PresetManager presetManager,
             TextureSettings textureSettings, CameraSettings cameraSettings,
             LightSettings lightSettings, ShadowSettings shadowSettings,
-            IconType currentIconType, List<TextureObjectData> textureObjects)
+            IconType currentIconType, List<TextureObjectData> textureObjects,
+            List<OverlayMeshData> overlayMeshes)
         {
             EditorGUILayout.LabelField("Сохранить текущие настройки", EditorStyles.boldLabel);
 
@@ -86,7 +88,8 @@ namespace NeonImperium.IconsCreation
                     lightSettings = CloneLightSettings(lightSettings),
                     shadowSettings = CloneShadowSettings(shadowSettings),
                     iconType = currentIconType,
-                    textureObjects = CloneTextureObjects(textureObjects)
+                    textureObjects = CloneTextureObjects(textureObjects),
+                    overlayMeshes = CloneOverlayMeshes(overlayMeshes)
                 };
 
                 presetManager.SavePreset(preset);
@@ -235,6 +238,9 @@ namespace NeonImperium.IconsCreation
                 DrawStatusPill("Scene shadows", preset.cameraSettings.RenderShadows);
                 GUILayout.Space(10f);
                 DrawStatusPill("Fake shadow", preset.shadowSettings.Enabled);
+                int overlayCount = preset.overlayMeshes?.Length ?? 0;
+                if (overlayCount > 0)
+                    DrawCompactRow(new[] { ("Overlays", overlayCount.ToString()) });
                 EditorGUILayout.EndHorizontal();
             }
             else
@@ -355,8 +361,27 @@ namespace NeonImperium.IconsCreation
         {
             Rotation = original.Rotation,
             Padding = original.Padding,
-            RenderShadows = original.RenderShadows
+            RenderShadows = original.RenderShadows,
+            Offset = original.Offset
         };
+
+        private static OverlayMeshData[] CloneOverlayMeshes(List<OverlayMeshData> list)
+        {
+            if (list == null) return new OverlayMeshData[0];
+            OverlayMeshData[] clone = new OverlayMeshData[list.Count];
+            for (int i = 0; i < list.Count; i++)
+            {
+                clone[i] = new OverlayMeshData
+                {
+                    prefab = list[i].prefab,
+                    offset = list[i].offset,
+                    eulerAngles = list[i].eulerAngles,
+                    scale = list[i].scale,
+                    enabled = list[i].enabled
+                };
+            }
+            return clone;
+        }
 
         private static LightSettings CloneLightSettings(LightSettings original)
         {

@@ -159,12 +159,14 @@ namespace NeonImperium.IconsCreation
                         try
                         {
                             sceneService.ProcessMeshTargetInBatch(previewTarget, "PresetPreview",
-                                preset.cameraSettings.RenderShadows, objectsLayer, container =>
-                            {
-                                if (container == null) return;
-                                cameraService.SetupForTarget(container);
-                                preview = cameraService.CaptureView(isPreview: true, applyShadow: true);
-                            });
+                                preset.cameraSettings.RenderShadows, objectsLayer,
+                                preset.overlayMeshes,
+                                container =>
+                                {
+                                    if (container == null) return;
+                                    cameraService.SetupForTarget(container);
+                                    preview = cameraService.CaptureView(isPreview: true, applyShadow: true);
+                                });
                         }
                         finally
                         {

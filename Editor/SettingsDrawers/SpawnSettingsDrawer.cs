@@ -40,6 +40,7 @@ namespace NeonImperium.IconsCreation.SettingsDrawers
                 {
                     DrawPaddingSlider(cameraSettings);
                     DrawRotationField(cameraSettings);
+                    DrawOffsetField(cameraSettings);
                     DrawShadowsToggle(cameraSettings);
                 }
 
@@ -155,6 +156,16 @@ namespace NeonImperium.IconsCreation.SettingsDrawers
         {
             EditorGUILayout.LabelField(new GUIContent("Поворот камеры", "Углы Эйлера для поворота камеры"));
             cameraSettings.Rotation = EditorGUILayout.Vector3Field("", cameraSettings.Rotation);
+        }
+
+        private static void DrawOffsetField(CameraSettings cameraSettings)
+        {
+            EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.LabelField(
+                new GUIContent("Смещение", "Сдвиг объекта в кадре в долях размера кадра"),
+                GUILayout.Width(120));
+            cameraSettings.Offset = EditorGUILayout.Vector2Field("", cameraSettings.Offset);
+            EditorGUILayout.EndHorizontal();
         }
 
         private static void DrawShadowsToggle(CameraSettings cameraSettings)

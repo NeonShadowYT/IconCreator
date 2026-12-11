@@ -1,4 +1,4 @@
-﻿﻿﻿﻿using System.Collections.Generic;
+﻿﻿using System.Collections.Generic;
 using System.Linq;
 using NeonImperium.IconsCreation.Extensions;
 using NeonImperium.IconsCreation.SettingsDrawers;
@@ -21,6 +21,7 @@ namespace NeonImperium.IconsCreation
         [SerializeField] private string objectsLayer = "TransparentFX";
         [SerializeField] private IconType iconType = IconType.Mesh;
         [SerializeField] private List<TextureObjectData> textureObjects = new List<TextureObjectData>();
+        [SerializeField] private List<OverlayMeshData> overlayMeshes = new List<OverlayMeshData>();
 
         private IconCreatorService _iconCreator;
         private PresetManager _presetManager;
@@ -35,6 +36,7 @@ namespace NeonImperium.IconsCreation
         private bool _showObjectsSettings = true;
         private bool _showPresetSettings = false;
         private bool _showTextureObjectsSettings = false;
+        private bool _showOverlayMeshes = false;
 
         private bool HasValidTargets => iconType == IconType.Mesh
             ? targets.ExtractAllGameObjects().Any(g => g.HasVisibleMesh())
@@ -54,6 +56,7 @@ namespace NeonImperium.IconsCreation
         private SerializedObject _serializedObject;
         private SerializedProperty _targetsProperty;
         private SerializedProperty _textureObjectsProperty;
+        private SerializedProperty _overlayMeshesProperty;
 
         [MenuItem("Neon Imperium/Создатель иконок")]
         private static void OpenWindow()
@@ -72,6 +75,7 @@ namespace NeonImperium.IconsCreation
             _serializedObject = new SerializedObject(this);
             _targetsProperty = _serializedObject.FindProperty("targets");
             _textureObjectsProperty = _serializedObject.FindProperty("textureObjects");
+            _overlayMeshesProperty = _serializedObject.FindProperty("overlayMeshes");
         }
 
         private void OnDisable()
@@ -96,9 +100,7 @@ namespace NeonImperium.IconsCreation
 
                 case PlayModeStateChange.EnteredEditMode:
                     if (!EditorApplication.isPlaying && !BuildPipeline.isBuildingPlayer)
-                    {
                         InitializeServices();
-                    }
                     break;
 
                 case PlayModeStateChange.EnteredPlayMode:
@@ -112,10 +114,8 @@ namespace NeonImperium.IconsCreation
         {
             SettingsStorage.LoadAll(ref directory, ref scenePath, ref presetsFolder,
                 ref textureSettings, ref cameraSettings, ref lightSettings, ref shadowSettings,
-                ref cameraTag, ref objectsLayer, ref iconType, ref textureObjects);
+                ref cameraTag, ref objectsLayer, ref iconType, ref textureObjects, ref overlayMeshes);
 
-            // Создаём сервис здесь, а не в конструкторе окна —
-            // иначе Unity сыпет CreateImpl-is-not-allowed и прочими native-ошибками.
             if (_iconCreator == null)
                 _iconCreator = new IconCreatorService();
 
@@ -138,7 +138,7 @@ namespace NeonImperium.IconsCreation
         {
             SettingsStorage.SaveAll(directory, scenePath, presetsFolder,
                 textureSettings, cameraSettings, lightSettings, shadowSettings,
-                cameraTag, objectsLayer, iconType, textureObjects);
+                cameraTag, objectsLayer, iconType, textureObjects, overlayMeshes);
 
             if (_iconCreator != null)
             {
@@ -155,10 +155,7 @@ namespace NeonImperium.IconsCreation
             EditorApplication.update -= OnEditorUpdate;
         }
 
-        private void OnPreviewsUpdated()
-        {
-            Repaint();
-        }
+        private void OnPreviewsUpdated() => Repaint();
 
         private void OnEditorUpdate()
         {
@@ -185,20 +182,11 @@ namespace NeonImperium.IconsCreation
             }
         }
 
-        /// <summary>
-        /// Unity вызывает это ~10 раз в секунду. Используем для лёгкой перерисовки
-        /// прогресс-бара и статуса, не нагружая OnGUI каждый кадр.
-        /// </summary>
         private void OnInspectorUpdate()
         {
             if (_iconCreator == null) return;
-
-            // Перерисовываем окно только если идёт генерация или превью-апдейт,
-            // и только если окно в фокусе — иначе редактор начинает дёргаться.
             if (_iconCreator.IsGenerating && hasFocus)
-            {
                 Repaint();
-            }
         }
 
         private void CheckTargetsChanged()
@@ -209,8 +197,6 @@ namespace NeonImperium.IconsCreation
                 {
                     _targetsChanged = true;
                     _previousTargets = new List<Object>(targets);
-                    // PresetDrawer.ClearCache() здесь НЕ нужен — превью пресетов
-                    // не зависят от текущих targets окна. Их кэш живёт до смены папки/пресета.
                     _iconCreator.MarkPreviewDirty();
                     _previewNeedsUpdate = true;
                     Repaint();
@@ -261,9 +247,7 @@ namespace NeonImperium.IconsCreation
             {
                 PresetData preset = _presetManager.LoadPreset(currentPresetName);
                 if (preset != null)
-                {
                     ApplyPreset(preset);
-                }
             }
         }
 
@@ -275,7 +259,6 @@ namespace NeonImperium.IconsCreation
                 return;
             }
 
-            // Если сервисы ещё не поднялись — ничего не рисуем, чтобы не сыпать NRE.
             if (_iconCreator == null || _presetManager == null)
                 return;
 
@@ -290,6 +273,7 @@ namespace NeonImperium.IconsCreation
             _serializedObject.Update();
             _targetsProperty = _serializedObject.FindProperty("targets");
             _textureObjectsProperty = _serializedObject.FindProperty("textureObjects");
+            _overlayMeshesProperty = _serializedObject.FindProperty("overlayMeshes");
 
             using (GUILayout.ScrollViewScope scroll = new GUILayout.ScrollViewScope(_scrollPosition))
             {
@@ -297,18 +281,24 @@ namespace NeonImperium.IconsCreation
 
                 DrawHeader(headerColor);
 
-                PresetDrawer.Draw(ref _showPresetSettings, _presetManager, ref presetsFolder, textureSettings, cameraSettings,
-                    lightSettings, shadowSettings, objectsLayer, cameraTag, scenePath, _styleManager, headerColor, iconType, textureObjects);
+                PresetDrawer.Draw(ref _showPresetSettings, _presetManager, ref presetsFolder,
+                    textureSettings, cameraSettings, lightSettings, shadowSettings,
+                    objectsLayer, cameraTag, scenePath, _styleManager, headerColor,
+                    iconType, textureObjects, overlayMeshes);
 
                 SpawnSettingsDrawer.Draw(ref _showSpawnSettings, ref directory, ref cameraTag, ref objectsLayer,
                     ref scenePath, textureSettings, cameraSettings, _styleManager, headerColor, ref iconType);
 
+                // === Секции, зависящие от типа ===
                 if (iconType == IconType.Texture)
+                {
                     TextureObjectsSettingsDrawer.Draw(ref _showTextureObjectsSettings, _textureObjectsProperty, _styleManager, headerColor);
-                else
+                }
+                else // Mesh
                 {
                     LightSettingsDrawer.Draw(ref _showLightSettings, lightSettings, _styleManager, headerColor);
                     ShadowSettingsDrawer.Draw(ref _showShadowSettings, shadowSettings, _styleManager, headerColor);
+                    OverlayMeshesDrawer.Draw(ref _showOverlayMeshes, _overlayMeshesProperty, _styleManager, headerColor);
                 }
 
                 SpriteSettingsDrawer.Draw(ref _showSpriteSettings, textureSettings, _styleManager, headerColor);
@@ -351,14 +341,14 @@ namespace NeonImperium.IconsCreation
                 lightSettings = CloneLightSettings(lightSettings),
                 shadowSettings = CloneShadowSettings(shadowSettings),
                 iconType = iconType,
-                textureObjects = CloneTextureObjects(textureObjects)
+                textureObjects = CloneTextureObjects(textureObjects),
+                overlayMeshes = CloneOverlayMeshes(overlayMeshes)
             };
         }
 
         private bool SettingsEqualsCurrentState()
         {
             if (_currentSettingsState == null) return false;
-
             if (iconType != _currentSettingsState.iconType) return false;
 
             if (iconType == IconType.Texture)
@@ -386,6 +376,7 @@ namespace NeonImperium.IconsCreation
                 if (cameraSettings.Rotation != _currentSettingsState.cameraSettings.Rotation) return false;
                 if (cameraSettings.Padding != _currentSettingsState.cameraSettings.Padding) return false;
                 if (cameraSettings.RenderShadows != _currentSettingsState.cameraSettings.RenderShadows) return false;
+                if (cameraSettings.Offset != _currentSettingsState.cameraSettings.Offset) return false;
                 if (lightSettings.Type != _currentSettingsState.lightSettings.Type) return false;
                 if (lightSettings.DirectionalRotation != _currentSettingsState.lightSettings.DirectionalRotation) return false;
                 if (lightSettings.DirectionalColor != _currentSettingsState.lightSettings.DirectionalColor) return false;
@@ -400,35 +391,38 @@ namespace NeonImperium.IconsCreation
                 if (shadowSettings.Color != _currentSettingsState.shadowSettings.Color) return false;
                 if (shadowSettings.Offset != _currentSettingsState.shadowSettings.Offset) return false;
                 if (shadowSettings.Scale != _currentSettingsState.shadowSettings.Scale) return false;
+                if (overlayMeshes.Count != _currentSettingsState.overlayMeshes.Length) return false;
+                for (int i = 0; i < overlayMeshes.Count; i++)
+                {
+                    var a = overlayMeshes[i];
+                    var b = _currentSettingsState.overlayMeshes[i];
+                    if (a.prefab != b.prefab || a.offset != b.offset || a.eulerAngles != b.eulerAngles ||
+                        a.scale != b.scale || a.enabled != b.enabled) return false;
+                }
             }
 
             return true;
         }
 
-        private static TextureSettings CloneTextureSettings(TextureSettings original)
+        private static TextureSettings CloneTextureSettings(TextureSettings original) => new TextureSettings
         {
-            return new TextureSettings
-            {
-                Compression = original.Compression,
-                FilterMode = original.FilterMode,
-                AnisoLevel = original.AnisoLevel,
-                Size = original.Size,
-                RenderSize = original.RenderSize,
-                PreviewSize = original.PreviewSize
-            };
-        }
+            Compression = original.Compression,
+            FilterMode = original.FilterMode,
+            AnisoLevel = original.AnisoLevel,
+            Size = original.Size,
+            RenderSize = original.RenderSize,
+            PreviewSize = original.PreviewSize
+        };
 
-        private CameraSettings CloneCameraSettings(CameraSettings original)
+        private static CameraSettings CloneCameraSettings(CameraSettings original) => new CameraSettings
         {
-            return new CameraSettings
-            {
-                Rotation = original.Rotation,
-                Padding = original.Padding,
-                RenderShadows = original.RenderShadows
-            };
-        }
+            Rotation = original.Rotation,
+            Padding = original.Padding,
+            RenderShadows = original.RenderShadows,
+            Offset = original.Offset
+        };
 
-        private LightSettings CloneLightSettings(LightSettings original)
+        private static LightSettings CloneLightSettings(LightSettings original)
         {
             LightSettings clone = new LightSettings
             {
@@ -448,18 +442,15 @@ namespace NeonImperium.IconsCreation
             return clone;
         }
 
-        private ShadowSettings CloneShadowSettings(ShadowSettings original)
+        private static ShadowSettings CloneShadowSettings(ShadowSettings original) => new ShadowSettings
         {
-            return new ShadowSettings
-            {
-                Enabled = original.Enabled,
-                Color = original.Color,
-                Offset = original.Offset,
-                Scale = original.Scale
-            };
-        }
+            Enabled = original.Enabled,
+            Color = original.Color,
+            Offset = original.Offset,
+            Scale = original.Scale
+        };
 
-        private TextureObjectData[] CloneTextureObjects(List<TextureObjectData> list)
+        private static TextureObjectData[] CloneTextureObjects(List<TextureObjectData> list)
         {
             if (list == null) return new TextureObjectData[0];
             TextureObjectData[] clone = new TextureObjectData[list.Count];
@@ -472,6 +463,24 @@ namespace NeonImperium.IconsCreation
                     rotation = list[i].rotation,
                     scale = list[i].scale,
                     color = list[i].color
+                };
+            }
+            return clone;
+        }
+
+        private static OverlayMeshData[] CloneOverlayMeshes(List<OverlayMeshData> list)
+        {
+            if (list == null) return new OverlayMeshData[0];
+            var clone = new OverlayMeshData[list.Count];
+            for (int i = 0; i < list.Count; i++)
+            {
+                clone[i] = new OverlayMeshData
+                {
+                    prefab = list[i].prefab,
+                    offset = list[i].offset,
+                    eulerAngles = list[i].eulerAngles,
+                    scale = list[i].scale,
+                    enabled = list[i].enabled
                 };
             }
             return clone;
@@ -497,9 +506,7 @@ namespace NeonImperium.IconsCreation
             EditorGUILayout.LabelField("Инструмент отключен во время Play Mode.", messageStyle);
             EditorGUILayout.Space(20);
             if (GUILayout.Button("Выйти из Play Mode", GUILayout.Height(30)))
-            {
                 EditorApplication.isPlaying = false;
-            }
             EditorGUILayout.Space(20);
             EditorGUILayout.EndVertical();
         }
@@ -521,7 +528,7 @@ namespace NeonImperium.IconsCreation
             if (iconType == IconType.Mesh)
             {
                 _data = new IconsCreatorData(textureSettings, cameraSettings, lightSettings, shadowSettings,
-                    directory, targets, cameraTag, objectsLayer);
+                    directory, targets, cameraTag, objectsLayer, overlayMeshes);
             }
             else
             {
@@ -534,7 +541,6 @@ namespace NeonImperium.IconsCreation
         private void CreateIcons()
         {
             if (!HasValidTargets) return;
-
             UpdateData();
             _iconCreator.CreateIconsAsync();
         }
@@ -549,6 +555,23 @@ namespace NeonImperium.IconsCreation
             cameraSettings.Rotation = preset.cameraSettings.Rotation;
             cameraSettings.Padding = preset.cameraSettings.Padding;
             cameraSettings.RenderShadows = preset.cameraSettings.RenderShadows;
+            cameraSettings.Offset = preset.cameraSettings.Offset;
+
+            if (preset.overlayMeshes != null)
+            {
+                overlayMeshes.Clear();
+                foreach (var o in preset.overlayMeshes)
+                {
+                    overlayMeshes.Add(new OverlayMeshData
+                    {
+                        prefab = o.prefab,
+                        offset = o.offset,
+                        eulerAngles = o.eulerAngles,
+                        scale = o.scale,
+                        enabled = o.enabled
+                    });
+                }
+            }
 
             lightSettings.Type = preset.lightSettings.Type;
             lightSettings.DirectionalRotation = preset.lightSettings.DirectionalRotation;

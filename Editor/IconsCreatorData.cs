@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+﻿﻿using System.Collections.Generic;
 using System.Linq;
 using NeonImperium.IconsCreation.Extensions;
 using UnityEngine;
@@ -24,25 +24,29 @@ namespace NeonImperium.IconsCreation
         public TextureObjectData[] TextureTargets { get; }
         public string CameraTag { get; }
         public string ObjectsLayer { get; }
+        public OverlayMeshData[] OverlayMeshes { get; }
 
         public IconsCreatorData(TextureSettings texture, CameraSettings camera, LightSettings light,
                               ShadowSettings shadow, string directory, List<Object> targets,
-                              string cameraTag, string objectsLayer)
-            : this(texture, camera, light, shadow, directory, IconType.Mesh, null, targets, cameraTag, objectsLayer)
+                              string cameraTag, string objectsLayer,
+                              List<OverlayMeshData> overlays = null)
+            : this(texture, camera, light, shadow, directory, IconType.Mesh, null, targets,
+                   cameraTag, objectsLayer, overlays)
         {
         }
 
         public IconsCreatorData(TextureSettings texture, CameraSettings camera, LightSettings light,
                               ShadowSettings shadow, string directory, List<TextureObjectData> textureTargets,
                               string cameraTag, string objectsLayer)
-            : this(texture, camera, light, shadow, directory, IconType.Texture, textureTargets, null, cameraTag, objectsLayer)
+            : this(texture, camera, light, shadow, directory, IconType.Texture, textureTargets, null,
+                   cameraTag, objectsLayer, null)
         {
         }
 
         private IconsCreatorData(TextureSettings texture, CameraSettings camera, LightSettings light,
                                ShadowSettings shadow, string directory, IconType type,
                                List<TextureObjectData> textureTargets, List<Object> meshTargets,
-                               string cameraTag, string objectsLayer)
+                               string cameraTag, string objectsLayer, List<OverlayMeshData> overlays)
         {
             Texture = texture;
             Camera = camera;
@@ -52,6 +56,7 @@ namespace NeonImperium.IconsCreation
             Type = type;
             CameraTag = cameraTag;
             ObjectsLayer = objectsLayer;
+            OverlayMeshes = overlays?.ToArray() ?? System.Array.Empty<OverlayMeshData>();
 
             if (type == IconType.Mesh)
             {

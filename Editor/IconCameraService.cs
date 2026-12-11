@@ -11,7 +11,6 @@ namespace NeonImperium.IconsCreation
         private Camera _camera;
         private GameObject _targetObject;
         private Bounds _targetBounds;
-        private Scene _cachedScene;
 
         private TextureSettings _textureSettings;
         private CameraSettings _cameraSettings;
@@ -79,7 +78,6 @@ namespace NeonImperium.IconsCreation
                 && _camera.gameObject.scene == activeScene
                 && _camera.CompareTag(_cameraTag))
             {
-                _cachedScene = activeScene;
                 return true;
             }
 
@@ -105,7 +103,6 @@ namespace NeonImperium.IconsCreation
                 cameraGO.SetActive(false);
             }
 
-            _cachedScene = activeScene;
             return _camera != null;
         }
 
@@ -131,6 +128,21 @@ namespace NeonImperium.IconsCreation
             _targetBounds = _targetObject.GetOrthographicBounds(_camera);
             SetCameraPosition();
             SetCameraSize();
+            ApplyCameraOffset();
+        }
+
+        private void ApplyCameraOffset()
+        {
+            if (_camera == null || _cameraSettings == null) return;
+
+            Vector2 off = _cameraSettings.Offset;
+            if (Mathf.Approximately(off.x, 0f) && Mathf.Approximately(off.y, 0f)) return;
+
+            float worldView = _camera.orthographicSize * 2f;
+            Vector3 shift = _camera.transform.right * (off.x * worldView)
+                        + _camera.transform.up    * (off.y * worldView);
+
+            _camera.transform.position -= shift;
         }
 
         private void SetCameraRotation()
@@ -392,7 +404,6 @@ namespace NeonImperium.IconsCreation
 
             _camera = null;
             _targetObject = null;
-            _cachedScene = default;
             _cameraWasActive = false;
 
             ReleaseRT();

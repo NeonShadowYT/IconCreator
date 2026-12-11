@@ -9,7 +9,9 @@ namespace NeonImperium.IconsCreation
         public static void LoadAll(ref string directory, ref string scenePath, ref string presetsFolder,
             ref TextureSettings textureSettings, ref CameraSettings cameraSettings,
             ref LightSettings lightSettings, ref ShadowSettings shadowSettings,
-            ref string cameraTag, ref string objectsLayer, ref IconType iconType, ref List<TextureObjectData> textureObjects)
+            ref string cameraTag, ref string objectsLayer, ref IconType iconType,
+            ref List<TextureObjectData> textureObjects,
+            ref List<OverlayMeshData> overlayMeshes)
         {
             directory = EditorPrefs.GetString("directory", "Assets/Icons/");
             scenePath = EditorPrefs.GetString("scenePath", "Assets/Plugins/NeonImperium/IconCreator/Scenes/Icons_Creation.unity");
@@ -25,6 +27,7 @@ namespace NeonImperium.IconsCreation
             cameraSettings.Rotation = LoadVector3("cameraRotation", new Vector3(45f, -45f, 0f));
             cameraSettings.Padding = EditorPrefs.GetFloat("padding", 0.1f);
             cameraSettings.RenderShadows = EditorPrefs.GetBool("renderShadows", false);
+            cameraSettings.Offset = LoadVector2("cameraOffset", Vector2.zero);
 
             lightSettings.Type = (LightType)EditorPrefs.GetInt("lightType", (int)LightType.Directional);
             lightSettings.DirectionalRotation = LoadVector3("directionalRotation", new Vector3(50f, -30f, 0f));
@@ -48,12 +51,15 @@ namespace NeonImperium.IconsCreation
 
             iconType = (IconType)EditorPrefs.GetInt("iconType", (int)IconType.Mesh);
             textureObjects = LoadTextureObjects();
+            overlayMeshes = LoadOverlayMeshes();
         }
 
         public static void SaveAll(string directory, string scenePath, string presetsFolder,
             TextureSettings textureSettings, CameraSettings cameraSettings,
             LightSettings lightSettings, ShadowSettings shadowSettings,
-            string cameraTag, string objectsLayer, IconType iconType, List<TextureObjectData> textureObjects)
+            string cameraTag, string objectsLayer, IconType iconType,
+            List<TextureObjectData> textureObjects,
+            List<OverlayMeshData> overlayMeshes)
         {
             EditorPrefs.SetString("directory", directory);
             EditorPrefs.SetString("scenePath", scenePath);
@@ -68,6 +74,7 @@ namespace NeonImperium.IconsCreation
             EditorPrefs.SetBool("renderShadows", cameraSettings.RenderShadows);
 
             SaveVector3("cameraRotation", cameraSettings.Rotation);
+            SaveVector2("cameraOffset", cameraSettings.Offset);
 
             EditorPrefs.SetInt("lightType", (int)lightSettings.Type);
             SaveVector3("directionalRotation", lightSettings.DirectionalRotation);
@@ -91,6 +98,7 @@ namespace NeonImperium.IconsCreation
 
             EditorPrefs.SetInt("iconType", (int)iconType);
             SaveTextureObjects(textureObjects);
+            SaveOverlayMeshes(overlayMeshes);
         }
 
         private static Vector3 LoadVector3(string key, Vector3 defaultValue)
@@ -174,6 +182,41 @@ namespace NeonImperium.IconsCreation
                 SaveVector2($"textureObject_{i}_scale", obj.scale);
                 SaveColor($"textureObject_{i}_color", obj.color);
             }
+        }
+
+        private static void SaveOverlayMeshes(List<OverlayMeshData> list)
+        {
+            int count = list?.Count ?? 0;
+            EditorPrefs.SetInt("overlayMeshesCount", count);
+            for (int i = 0; i < count; i++)
+            {
+                var o = list[i];
+                EditorPrefs.SetString($"overlay_{i}_path",
+                    o.prefab != null ? AssetDatabase.GetAssetPath(o.prefab) : "");
+                SaveVector3($"overlay_{i}_offset", o.offset);
+                SaveVector3($"overlay_{i}_rot", o.eulerAngles);
+                EditorPrefs.SetFloat($"overlay_{i}_scale", o.scale);
+                EditorPrefs.SetBool($"overlay_{i}_enabled", o.enabled);
+            }
+        }
+
+        private static List<OverlayMeshData> LoadOverlayMeshes()
+        {
+            List<OverlayMeshData> list = new List<OverlayMeshData>();
+            int count = EditorPrefs.GetInt("overlayMeshesCount", 0);
+            for (int i = 0; i < count; i++)
+            {
+                string path = EditorPrefs.GetString($"overlay_{i}_path", "");
+                list.Add(new OverlayMeshData
+                {
+                    prefab = string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<GameObject>(path),
+                    offset = LoadVector3($"overlay_{i}_offset", Vector3.zero),
+                    eulerAngles = LoadVector3($"overlay_{i}_rot", Vector3.zero),
+                    scale = EditorPrefs.GetFloat($"overlay_{i}_scale", 1f),
+                    enabled = EditorPrefs.GetBool($"overlay_{i}_enabled", true)
+                });
+            }
+            return list;
         }
     }
 }

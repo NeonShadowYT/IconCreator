@@ -23,6 +23,9 @@ namespace NeonImperium.IconsCreation
         private Camera _sceneCamera;
         private GameObject[] _createdLights;
 
+        private GameObject _overlayContainer;
+        private readonly List<RenderSlot> _overlaySlots = new List<RenderSlot>();
+
         // --- Reusable container & slots ---
         private GameObject _container;
         private readonly List<RenderSlot> _slots = new List<RenderSlot>();
@@ -145,7 +148,7 @@ namespace NeonImperium.IconsCreation
         }
 
         public bool ProcessMeshTargetInBatch(GameObject target, string targetName, bool renderShadows,
-            string objectsLayer, Action<GameObject> action)
+            string objectsLayer, OverlayMeshData[] overlays, Action<GameObject> action)
         {
             if (!_isOperating || !_iconScene.IsValid() || _container == null)
             {
@@ -174,23 +177,18 @@ namespace NeonImperium.IconsCreation
                     Transform srcT = srcFilter.transform;
                     slot.go.transform.SetPositionAndRotation(srcT.position, srcT.rotation);
                     slot.go.transform.localScale = srcT.lossyScale;
-
                     slot.mf.sharedMesh = srcFilter.sharedMesh;
 
                     Material[] mats = srcRenderer.sharedMaterials;
                     if (mats == null || mats.Length == 0)
-                    {
-                        Material fallback = new Material(Shader.Find("Sprites/Default"));
-                        mats = new[] { fallback };
-                    }
+                        mats = new[] { new Material(Shader.Find("Sprites/Default")) };
                     slot.mr.sharedMaterials = mats;
 
-                    var pb = PropertyBlock;
+                    MaterialPropertyBlock pb = PropertyBlock;
                     srcRenderer.GetPropertyBlock(pb);
                     slot.mr.SetPropertyBlock(pb);
 
-                    slot.mr.shadowCastingMode = renderShadows
-                        ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                    slot.mr.shadowCastingMode = renderShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
                     slot.mr.receiveShadows = renderShadows;
                     slot.mr.renderingLayerMask = uint.MaxValue;
 
@@ -204,6 +202,9 @@ namespace NeonImperium.IconsCreation
                 ParkUnusedMeshSlots(slotIndex);
 
                 if (!_container.activeSelf) _container.SetActive(true);
+                if (_overlayContainer != null && !_overlayContainer.activeSelf) _overlayContainer.SetActive(true);
+
+                ProcessOverlaysInBatch(overlays, objectsLayer);
 
                 action?.Invoke(_container);
                 return true;
@@ -214,6 +215,159 @@ namespace NeonImperium.IconsCreation
                 action?.Invoke(null);
                 return false;
             }
+        }
+
+        private void ProcessOverlaysInBatch(OverlayMeshData[] overlays, string objectsLayer)
+        {
+            int layer = LayerMask.NameToLayer(objectsLayer);
+            if (layer == -1) layer = LayerMask.NameToLayer("Default");
+
+            if (overlays == null || overlays.Length == 0)
+            {
+                ParkUnusedOverlaySlots(0);
+                return;
+            }
+
+            Bounds mainBounds = ComputeWorldBounds(_container);
+            float targetSize = Mathf.Max(mainBounds.size.x, mainBounds.size.y, mainBounds.size.z);
+            if (targetSize < 0.0001f) targetSize = 1f;
+
+            int slotIndex = 0;
+
+            foreach (OverlayMeshData overlay in overlays)
+            {
+                if (overlay == null || !overlay.enabled || overlay.prefab == null) continue;
+
+                GameObject instance = UnityEngine.Object.Instantiate(overlay.prefab);
+                try
+                {
+                    Bounds prefabBounds = ComputeLocalBounds(instance);
+                    float prefabSize = Mathf.Max(prefabBounds.size.x, prefabBounds.size.y, prefabBounds.size.z);
+                    float multiplier = prefabSize > 0.0001f ? (targetSize * overlay.scale) / prefabSize : 1f;
+
+                    Vector3 worldPos = mainBounds.center + Vector3.Scale(mainBounds.extents, overlay.offset);
+
+                    instance.transform.position = worldPos;
+                    instance.transform.rotation = Quaternion.Euler(overlay.eulerAngles);
+                    instance.transform.localScale = instance.transform.localScale * multiplier;
+
+                    foreach (MeshFilter srcMf in instance.GetComponentsInChildren<MeshFilter>(true))
+                    {
+                        if (srcMf == null || srcMf.sharedMesh == null) continue;
+                        if (!srcMf.gameObject.activeInHierarchy) continue;
+
+                        MeshRenderer srcMr = srcMf.GetComponent<MeshRenderer>();
+                        if (srcMr == null || !srcMr.enabled) continue;
+
+                        RenderSlot slot = GetOrCreateOverlaySlot(slotIndex);
+                        Transform t = srcMf.transform;
+                        slot.go.transform.SetPositionAndRotation(t.position, t.rotation);
+                        slot.go.transform.localScale = t.lossyScale;
+
+                        slot.mf.sharedMesh = srcMf.sharedMesh;
+
+                        Material[] mats = srcMr.sharedMaterials;
+                        if (mats == null || mats.Length == 0)
+                            mats = new[] { new Material(Shader.Find("Sprites/Default")) };
+                        slot.mr.sharedMaterials = mats;
+
+                        var pb = PropertyBlock;
+                        srcMr.GetPropertyBlock(pb);
+                        slot.mr.SetPropertyBlock(pb);
+
+                        slot.mr.shadowCastingMode = srcMr.shadowCastingMode;
+                        slot.mr.receiveShadows = srcMr.receiveShadows;
+                        slot.mr.renderingLayerMask = uint.MaxValue;
+                        slot.go.layer = layer;
+                        slot.mr.enabled = true;
+                        if (!slot.go.activeSelf) slot.go.SetActive(true);
+
+                        slotIndex++;
+                    }
+                }
+                finally
+                {
+                    if (instance != null) UnityEngine.Object.DestroyImmediate(instance);
+                }
+            }
+
+            ParkUnusedOverlaySlots(slotIndex);
+        }
+
+        private RenderSlot GetOrCreateOverlaySlot(int index)
+        {
+            while (_overlaySlots.Count <= index)
+            {
+                int newIndex = _overlaySlots.Count;
+                GameObject go = new GameObject($"OverlaySlot_{newIndex}");
+                go.transform.SetParent(_overlayContainer.transform, false);
+                go.transform.position = ParkedPosition;
+                go.transform.rotation = Quaternion.identity;
+                go.transform.localScale = Vector3.one;
+
+                MeshFilter mf = go.AddComponent<MeshFilter>();
+                MeshRenderer mr = go.AddComponent<MeshRenderer>();
+                mr.renderingLayerMask = uint.MaxValue;
+                mr.enabled = false;
+                mr.sharedMaterials = Array.Empty<Material>();
+                go.SetActive(false);
+
+                _overlaySlots.Add(new RenderSlot { go = go, mf = mf, mr = mr });
+            }
+            return _overlaySlots[index];
+        }
+
+        private void ParkUnusedOverlaySlots(int fromIndex)
+        {
+            for (int i = fromIndex; i < _overlaySlots.Count; i++)
+            {
+                RenderSlot slot = _overlaySlots[i];
+                slot.mr.enabled = false;
+                slot.mf.sharedMesh = null;
+                slot.mr.sharedMaterials = Array.Empty<Material>();
+                slot.mr.SetPropertyBlock(null);
+                slot.go.transform.position = ParkedPosition;
+                slot.go.transform.rotation = Quaternion.identity;
+                slot.go.transform.localScale = Vector3.one;
+                if (slot.go.activeSelf) slot.go.SetActive(false);
+            }
+        }
+
+        private static Bounds ComputeWorldBounds(GameObject root) => ComputeBoundsInSpace(root, null);
+
+        private static Bounds ComputeLocalBounds(GameObject root) =>
+            ComputeBoundsInSpace(root, root != null ? root.transform : null);
+
+        private static Bounds ComputeBoundsInSpace(GameObject root, Transform targetSpace)
+        {
+            if (root == null) return new Bounds(Vector3.zero, Vector3.zero);
+
+            Matrix4x4 inv = targetSpace != null ? targetSpace.worldToLocalMatrix : Matrix4x4.identity;
+            bool has = false;
+            Bounds result = new Bounds();
+
+            foreach (MeshFilter mf in root.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf == null || mf.sharedMesh == null) continue;
+                if (!mf.gameObject.activeInHierarchy) continue;
+                MeshRenderer mr = mf.GetComponent<MeshRenderer>();
+                if (mr == null || !mr.enabled) continue;
+
+                Bounds local = mf.sharedMesh.bounds;
+                Matrix4x4 mat = inv * mf.transform.localToWorldMatrix;
+
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = new Vector3(
+                        (i & 1) == 0 ? local.min.x : local.max.x,
+                        (i & 2) == 0 ? local.min.y : local.max.y,
+                        (i & 4) == 0 ? local.min.z : local.max.z);
+                    Vector3 pt = mat.MultiplyPoint3x4(corner);
+                    if (!has) { result = new Bounds(pt, Vector3.zero); has = true; }
+                    else result.Encapsulate(pt);
+                }
+            }
+            return has ? result : new Bounds(Vector3.zero, Vector3.zero);
         }
 
         public bool ProcessTextureTargetsInBatch(TextureObjectData[] textureObjects, string objectsLayer, Action action)
@@ -281,14 +435,8 @@ namespace NeonImperium.IconsCreation
             Action<GameObject> action)
         {
             BeginBatch(cameraTag, objectsLayer, scenePath, lightSettings);
-            try
-            {
-                ProcessMeshTargetInBatch(target, targetName, renderShadows, objectsLayer, action);
-            }
-            finally
-            {
-                EndBatch();
-            }
+            try { ProcessMeshTargetInBatch(target, targetName, renderShadows, objectsLayer, null, action); }
+            finally { EndBatch(); }
         }
 
         public void ExecuteWithTextureTargets(TextureObjectData[] textureObjects, string cameraTag,
@@ -412,20 +560,26 @@ namespace NeonImperium.IconsCreation
             SceneManager.MoveGameObjectToScene(_container, _iconScene);
             _container.SetActive(true);
 
+            _overlayContainer = new GameObject("IconsCreator_OverlayContainer");
+            _overlayContainer.transform.position = Vector3.zero;
+            _overlayContainer.transform.rotation = Quaternion.identity;
+            _overlayContainer.transform.localScale = Vector3.one;
+            SceneManager.MoveGameObjectToScene(_overlayContainer, _iconScene);
+            _overlayContainer.SetActive(true);
+
             _slots.Clear();
             _spriteSlots.Clear();
+            _overlaySlots.Clear();
         }
 
-        private void DestroyContainer()
+       private void DestroyContainer()
         {
-            if (_container != null)
-            {
-                UnityEngine.Object.DestroyImmediate(_container);
-                _container = null;
-            }
+            if (_container != null) { UnityEngine.Object.DestroyImmediate(_container); _container = null; }
+            if (_overlayContainer != null) { UnityEngine.Object.DestroyImmediate(_overlayContainer); _overlayContainer = null; }
 
             _slots.Clear();
             _spriteSlots.Clear();
+            _overlaySlots.Clear();
 
             foreach (Sprite s in _spriteCache.Values)
             {
@@ -579,8 +733,10 @@ namespace NeonImperium.IconsCreation
                     continue;
 
                 if (n == "IconsCreator_Container" ||
+                    n == "IconsCreator_OverlayContainer" ||
                     n.StartsWith("Slot_") ||
                     n.StartsWith("SpriteSlot_") ||
+                    n.StartsWith("OverlaySlot_") ||
                     n.StartsWith("Group_") ||
                     n.StartsWith("Sprite_") ||
                     n == "PreviewCube")
